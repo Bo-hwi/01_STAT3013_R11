@@ -2,181 +2,180 @@
 
 **Owner:** M1 — Data & Baselines · **Version:** v0.4 (01/11/2026)
 **Scripts:** `scripts/build_source_catalog.py`, `scripts/qa_quick_checks.py`, `scripts/qa_weather_checks.py`, `src/data/merge_data.py`
-**Inputs:** raw files listed in `data/README.md` (hashes verified)
+**Inputs:** Raw files listed in `data/README.md` (hashes verified)
 
-Mỗi phát hiện được trình bày theo 4 ý: **Quan sát → Bằng chứng → Giải thích → Quyết định / Ảnh hưởng**.
+Each finding follows **Observation → Evidence → Explanation → Decision / Impact**.
 
-## Tóm tắt
+## Summary
 
-| Mã | Vấn đề | Mức độ | Ảnh hưởng tới |
+| ID | Issue | Severity | Affects |
 |---|---|---|---|
-| QA-01 | train.csv thiếu 4 ngày 25/12 | Cao | M1 (join, lag, Seasonal Naive), M3 |
-| QA-02 | 8 cửa hàng mở muộn; transactions thiếu 7.448 store-ngày | Cao | M2, M3, M4 |
-| QA-03 | oil.csv không có cuối tuần, 43 giá trị trống | Thấp | M2 (nếu dùng làm control) |
-| QA-04 | test.csv không có nhãn | Thấp | Cả nhóm |
-| QA-05 | Ngày 01/01 có dòng nhưng sales gần như bằng 0 | Trung bình | M1 (baseline), M2, M3 |
-| QA-06 | Mapping 22 thành phố khớp hoàn toàn giữa stores.csv và tọa độ | Đạt | Cả nhóm |
-| QA-07 | Salinas và Libertad dùng chung một ô lưới ERA5 | Trung bình | M2 (suy luận), M3 |
-| QA-08 | Một số thành phố ven biển nhận ô lưới không phải ô gần nhất | Thấp | Ghi chú giới hạn |
-| QA-09 | `wind_speed_10m_max` có giá trị phi lý (tới 783 km/h) | **Cao** | M3 (M5), M2 |
-| QA-10 | Các biến weather còn lại nằm trong khoảng hợp lý | Đạt | M2, M3, M4 |
-| QA-11 | Cửa hàng đóng cửa dài giữa chuỗi; store 18 và 25 rơi vào F1, F2 | **Cao** | M1, M3, M4 (chấm điểm) |
+| QA-01 | `train.csv` lacks four December 25 dates | High | M1 (joins, lags, Seasonal Naive), M3 |
+| QA-02 | Eight stores opened late; `transactions.csv` lacks 7,448 store-days | High | M2, M3, M4 |
+| QA-03 | `oil.csv` has no weekends and has 43 missing values | Low | M2 (if used as a control) |
+| QA-04 | `test.csv` has no labels | Low | Entire team |
+| QA-05 | January 1 has rows but sales are almost entirely zero | Medium | M1 (baseline), M2, M3 |
+| QA-06 | All 22 cities match between `stores.csv` and the coordinate file | Pass | Entire team |
+| QA-07 | Salinas and Libertad share an ERA5 grid cell | Medium | M2 (inference), M3 |
+| QA-08 | Some coastal cities receive a grid cell other than the nearest one | Low | Limitations note |
+| QA-09 | `wind_speed_10m_max` has implausible values (up to 783 km/h) | **High** | M3 (M5), M2 |
+| QA-10 | Other weather variables fall within plausible ranges | Pass | M2, M3, M4 |
+| QA-11 | Long mid-series store closures; stores 18 and 25 affect F1 and F2 | **High** | M1, M3, M4 (scoring) |
 
-## Phát hiện ban đầu (27/10)
+## Initial findings (27 October)
 
-### QA-01. train.csv thiếu 4 ngày lịch
+### QA-01. `train.csv` lacks four calendar dates
 
-- **Quan sát:** Khoảng 01/01/2013–15/08/2017 có 1.688 ngày lịch, nhưng train.csv chỉ có 1.684 ngày.
-- **Bằng chứng:** Các ngày thiếu là 2013-12-25, 2014-12-25, 2015-12-25 và 2016-12-25. Mỗi ngày có mặt đều đủ 1.782 dòng (54 store × 33 family), không có khóa `(date, store_nbr, family)` trùng. Tổng 1.684 × 1.782 = 3.000.888 dòng, khớp số dòng của file.
-- **Giải thích:** Toàn bộ chuỗi đóng cửa vào ngày Giáng sinh nên dữ liệu gốc không ghi dòng nào.
-- **Quyết định / Ảnh hưởng:**
-  - Không tự thêm dòng sales = 0 cho các ngày này. Ngày đóng cửa không phải nhu cầu bằng 0.
-  - Khi join weather (đủ 1.688 ngày), dùng train làm bảng chính (left join), nên các ngày 25/12 không xuất hiện trong bảng curated.
-  - Seasonal Naive (t−7) và lag 7/14/28 phải tính theo **ngày lịch** (ví dụ `date − 7 ngày`), không theo "dòng thứ 7 phía trước". Nếu dịch theo dòng, mọi giá trị sau 25/12 sẽ bị lệch một ngày.
-  - Với ngày t mà t−7 rơi vào 25/12: không có giá trị dự báo; quy tắc dự phòng sẽ được chốt cùng M3.
+- **Observation:** The period 2013-01-01 through 2017-08-15 contains 1,688 calendar dates, but `train.csv` contains only 1,684.
+- **Evidence:** The missing dates are 2013-12-25, 2014-12-25, 2015-12-25, and 2016-12-25. Every recorded date has all 1,782 rows (54 stores × 33 families), with no duplicate `(date, store_nbr, family)` keys. The product 1,684 × 1,782 = 3,000,888 matches the file's row count.
+- **Explanation:** The entire chain was closed on Christmas Day, so the source data contain no rows for those dates.
+- **Decision / Impact:**
+  - Do not insert `sales = 0` rows for these dates. A closure is not zero demand.
+  - Use the sales table as the left side when joining weather, which covers all 1,688 dates. December 25 will therefore not appear in the curated table.
+  - Compute Seasonal Naive (t−7) and lags 7/14/28 by **calendar date** (for example, `date − 7 days`), not by the seventh preceding row. Row shifts would displace every value after December 25 by one day.
+  - When t−7 falls on December 25, no forecast value is available; the fallback rule will be finalized with M3.
 
-### QA-02. Cửa hàng mở muộn và transactions thiếu
+### QA-02. Late-opening stores and missing transactions
 
-- **Quan sát:** Một số cửa hàng có sales = 0 liên tục ở đầu chuỗi vì chưa hoạt động. transactions.csv có ít dòng hơn lưới store × ngày đầy đủ.
-- **Bằng chứng:**
-  - Script ban đầu báo 53 cửa hàng có ngày bán đầu tiên sau 01/01/2013, nhưng 45 cửa hàng trong số đó bắt đầu ngày 02/01/2013, tức là chỉ do ngày 01/01 đóng cửa (xem QA-05). Chỉ có **8 cửa hàng thật sự mở muộn**:
+- **Observation:** Some stores have continuous zero sales at the start of the series because they had not opened. `transactions.csv` has fewer rows than the full store × date grid.
+- **Evidence:** The initial script reported 53 stores whose first sale occurred after 2013-01-01. However, 45 began on 2013-01-02 solely because January 1 was a closure day (see QA-05). Only **eight stores genuinely opened late**:
 
-    | Store | Ngày bán đầu tiên |
-    |---|---|
-    | 36 | 2013-05-09 |
-    | 53 | 2014-05-29 |
-    | 20 | 2015-02-13 |
-    | 29 | 2015-03-20 |
-    | 21 | 2015-07-24 |
-    | 42 | 2015-08-21 |
-    | 22 | 2015-10-09 |
-    | 52 | 2017-04-20 |
+  | Store | First sale date |
+  |---|---|
+  | 36 | 2013-05-09 |
+  | 53 | 2014-05-29 |
+  | 20 | 2015-02-13 |
+  | 29 | 2015-03-20 |
+  | 21 | 2015-07-24 |
+  | 42 | 2015-08-21 |
+  | 22 | 2015-10-09 |
+  | 52 | 2017-04-20 |
 
-  - transactions.csv có 83.488 dòng, trong khi lưới đầy đủ là 54 store × 1.684 ngày = 90.936, thiếu 7.448 store-ngày.
-- **Giải thích:** train.csv tạo đủ mọi tổ hợp store × family × ngày, kể cả trước khi cửa hàng mở, và điền sales = 0. Ngược lại transactions.csv chỉ ghi những ngày có giao dịch. Phần lớn khoảng thiếu 7.448 đến từ giai đoạn trước khi 8 cửa hàng trên mở cửa; phần còn lại có thể là các ngày đóng cửa tạm thời và chưa được kiểm tra.
-- **Quyết định / Ảnh hưởng:**
-  - Tạo cờ `store_active` = 0 cho mọi ngày trước ngày bán đầu tiên của cửa hàng. Các dòng này không phải nhu cầu bằng 0.
-  - M2 loại các dòng `store_active = 0` khỏi hồi quy panel; M3 và M4 loại khỏi train và test để không làm sai MAE.
-  - Store 52 chỉ có khoảng 4 tháng dữ liệu, gần như không đủ lịch sử cho lag 28 và rolling. M3 cần cân nhắc khi chia fold.
-  - Một bài học quy trình: con số tự động in ra (53) phải được đọc lại trong ngữ cảnh trước khi kết luận.
+  `transactions.csv` has 83,488 rows, compared with 54 stores × 1,684 dates = 90,936 in the full grid: 7,448 store-days are absent.
+- **Explanation:** `train.csv` includes every store × family × date combination, including periods before a store opened, and fills sales with zero. In contrast, `transactions.csv` records only dates with transactions. Most missing store-days precede the opening of the eight stores above; the remainder may include temporary closures and had not yet been checked at this stage.
+- **Decision / Impact:**
+  - Set `store_active = 0` for every date before a store's first sale. Those rows are not observations of zero demand.
+  - M2 excludes `store_active = 0` rows from panel regressions; M3 and M4 exclude them from training and testing to avoid distorting MAE.
+  - Store 52 has only about four months of data, leaving little history for lag 28 and rolling features. M3 should account for this when defining folds.
+  - The automatically printed count of 53 requires contextual review before interpretation.
 
-### QA-03. oil.csv không có cuối tuần và có giá trị trống
+### QA-03. `oil.csv` has no weekends and contains missing values
 
-- **Quan sát:** Giá dầu chỉ có vào ngày giao dịch của thị trường.
-- **Bằng chứng:** 1.218 dòng cho khoảng 01/01/2013–31/08/2017; 0 dòng rơi vào thứ Bảy hoặc Chủ nhật; 43 giá trị `dcoilwtico` trống.
-- **Giải thích:** Giá dầu WTI chỉ được niêm yết trong ngày làm việc của thị trường; các ngày lễ thị trường không có giá.
-- **Quyết định / Ảnh hưởng:** Đây là biến kiểm soát tùy chọn. Nếu dùng, chỉ lấp bằng giá gần nhất **trước đó** (forward-fill), không dùng giá của ngày sau, để tránh rò rỉ thông tin tương lai. Mặc định chưa đưa vào curated v1.
+- **Observation:** Oil prices are available only on market trading days.
+- **Evidence:** There are 1,218 rows over 2013-01-01 through 2017-08-31; none fall on Saturday or Sunday, and 43 `dcoilwtico` values are missing.
+- **Explanation:** WTI prices are quoted only on market business days; market holidays have no price.
+- **Decision / Impact:** This is an optional control variable. If used, fill only from the most recent **earlier** price (forward fill), never from a later date, to avoid future-information leakage. It is excluded from curated v1 by default.
 
-### QA-04. test.csv không có nhãn
+### QA-04. `test.csv` has no labels
 
-- **Quan sát:** test.csv có 28.512 dòng (1.782 store-family × 16 ngày, 16–31/08/2017) nhưng không có cột `sales`.
-- **Bằng chứng:** Cột của test.csv: `id, date, store_nbr, family, onpromotion`; sample_submission.csv cũng 28.512 dòng.
-- **Giải thích:** Đây là tập dùng để nộp bài trên Kaggle; nhãn thật bị giữ kín.
-- **Quyết định / Ảnh hưởng:** Không dùng làm tập kiểm tra. Mọi đánh giá ngoài mẫu dùng các fold theo thời gian bên trong train.csv (M3 chốt fold trước 04/11).
+- **Observation:** `test.csv` contains 28,512 rows (1,782 store-family combinations × 16 dates, 2017-08-16 through 2017-08-31) but no `sales` column.
+- **Evidence:** Its columns are `id, date, store_nbr, family, onpromotion`; `sample_submission.csv` also has 28,512 rows.
+- **Explanation:** This is the Kaggle submission set; true labels are withheld.
+- **Decision / Impact:** Do not use it as the evaluation set. All out-of-sample evaluation uses time-based folds inside `train.csv` (M3 to finalize the folds before 04/11).
 
-### QA-05. Ngày 01/01 có dòng nhưng sales gần như bằng 0
+### QA-05. January 1 has rows but almost no sales
 
-- **Quan sát:** Khác với 25/12 (không có dòng), ngày 01/01/2013 vẫn có đủ 1.782 dòng nhưng gần như toàn bộ sales bằng 0.
-- **Bằng chứng:** Trên tổng sales theo cửa hàng, chỉ store 25 có sales > 0 vào 01/01/2013; 45 cửa hàng có ngày bán đầu tiên là 02/01/2013.
-- **Giải thích:** Tết dương lịch, gần như toàn chuỗi đóng cửa.
-- **Quyết định / Ảnh hưởng:**
-  - Đánh cờ ngày nghỉ toàn chuỗi; không coi sales = 0 hôm đó là nhu cầu thật.
-  - Seasonal Naive cho ngày 08/01 sẽ lấy đúng giá trị 0 của 01/01 và cho sai số lớn. Cần báo cáo riêng hiệu ứng này khi so sánh baseline.
-  - Chưa kiểm tra 01/01 của 2014–2017 (xem việc còn mở).
+- **Observation:** Unlike December 25, which has no rows, 2013-01-01 has all 1,782 rows, but nearly all sales are zero.
+- **Evidence:** At the store-total level, only store 25 has positive sales on 2013-01-01; 45 stores have their first sale on 2013-01-02.
+- **Explanation:** Nearly the entire chain was closed for New Year's Day.
+- **Decision / Impact:**
+  - Flag the chain-wide holiday; do not interpret its zero sales as actual zero demand.
+  - Seasonal Naive for January 8 will take the January 1 value of zero and produce a large error. Report this effect separately when comparing baselines.
+  - January 1 in 2014–2017 had not yet been checked at this stage (see the later curated-v1 findings).
 
-## Phát hiện về dữ liệu thời tiết (27/10)
+## Weather data findings (27 October)
 
-**Cấu trúc chung:** 22 file có cùng 16 cột: `city, state, date, precipitation_sum, temperature_2m_max, temperature_2m_mean, relative_humidity_2m_mean, sunshine_duration, wind_speed_10m_max, cloud_cover_mean, source_model, requested_latitude, requested_longitude, grid_latitude, grid_longitude, sunshine_hours`. Mỗi file 1.688 ngày, tổng 37.136 dòng = 22 × 1.688. `source_model = ERA5`. Mỗi file đã lưu cả tọa độ yêu cầu lẫn tọa độ ô lưới trả về, nên metadata grid mà Proposal yêu cầu đã có sẵn.
+**Shared structure:** The 22 files have the same 16 columns: `city, state, date, precipitation_sum, temperature_2m_max, temperature_2m_mean, relative_humidity_2m_mean, sunshine_duration, wind_speed_10m_max, cloud_cover_mean, source_model, requested_latitude, requested_longitude, grid_latitude, grid_longitude, sunshine_hours`. Each file covers 1,688 dates, for a total of 37,136 rows = 22 × 1,688. `source_model = ERA5`. Each file stores both requested coordinates and returned grid-cell coordinates, so the grid metadata required by the Proposal are available.
 
-### QA-06. Mapping thành phố khớp hoàn toàn
+### QA-06. City mapping matches completely
 
-- **Quan sát:** Cả 22 thành phố trong stores.csv đều có đúng một dòng tọa độ, tên tỉnh khớp nhau.
-- **Bằng chứng:** Outer join theo `city`: 22/22 dòng `both`, không có thành phố chỉ nằm ở một file, không có tỉnh lệch. Quito có nhiều cửa hàng nhất (18), tiếp theo Guayaquil (8).
-- **Giải thích:** File tọa độ được tạo từ chính danh sách thành phố của stores.csv.
-- **Quyết định / Ảnh hưởng:**
-  - Join weather theo `(city, date)` là many-to-one, an toàn.
-  - stores.csv ghi Libertad thuộc **Guayas**, trong khi tọa độ (-2.233, -80.910) nằm ở La Libertad, nay thuộc tỉnh Santa Elena (tách khỏi Guayas năm 2007). Đây là cách đặt nhãn tỉnh của dữ liệu Favorita, không phải lỗi join. Nếu M2 gom theo vùng/tỉnh, cần ghi chú Libertad về mặt địa lý ở cạnh Salinas.
-  - 5 tọa độ `EXTERNAL_COORDINATE` (Ambato, Playas, Puyo, Quevedo, Riobamba) đều trả về ô lưới gần tọa độ yêu cầu và tên tỉnh khớp; vẫn cần ghi nguồn tọa độ ngoài trong `data/README.md`.
+- **Observation:** All 22 cities in `stores.csv` have exactly one coordinate row, and province names match.
+- **Evidence:** An outer join on `city` yields 22/22 `both` rows, no city present in only one file, and no province mismatch. Quito has the most stores (18), followed by Guayaquil (8).
+- **Explanation:** The coordinate file was generated from the `stores.csv` city list.
+- **Decision / Impact:**
+  - Joining weather on `(city, date)` is a safe many-to-one join.
+  - `stores.csv` assigns Libertad to **Guayas**, while coordinates (-2.233, -80.910) place La Libertad in today's Santa Elena province (separated from Guayas in 2007). This is Favorita's province label, not a join error. If M2 groups by region or province, note that Libertad is geographically adjacent to Salinas.
+  - The five `EXTERNAL_COORDINATE` cities (Ambato, Playas, Puyo, Quevedo, Riobamba) each receive a grid cell near the requested coordinates, and province names match. Their external coordinate sources still need to be recorded in `data/README.md`.
 
-### QA-07. Salinas và Libertad dùng chung một ô lưới ERA5
+### QA-07. Salinas and Libertad share an ERA5 grid cell
 
-- **Quan sát:** Hai thành phố cách nhau khoảng 0,045° (khoảng 5 km) và nhận cùng ô lưới (-2.25, -80.75).
-- **Bằng chứng:** Cặp duy nhất có khoảng cách < 0,25°. Thống kê gió theo thành phố trùng khớp (median 15,2, max 42,0 km/h ở cả hai). Tuy vậy chuỗi `temperature_2m_max` không trùng hoàn toàn.
-- **Giải thích:** Hai thành phố nằm cùng một ô ERA5 (~0,25° ≈ 28 km). Nhiệt độ hơi khác nhau có thể do Open-Meteo hiệu chỉnh nhiệt độ theo độ cao của tọa độ yêu cầu; điều này chưa được kiểm chứng.
-- **Quyết định / Ảnh hưởng:** Coi thời tiết của Salinas và Libertad là **không độc lập**. M2 không được tính hai thành phố này như hai cụm thời tiết riêng khi tính sai số chuẩn theo cụm; M3 khi báo cáo theo thành phố cần ghi chú. Số "cụm thời tiết" thực tế là 21, không phải 22.
+- **Observation:** The cities are approximately 0.045° apart (about 5 km) and receive the same grid cell (-2.25, -80.75).
+- **Evidence:** This is the only pair less than 0.25° apart. City-level wind summaries match (median 15.2 and maximum 42.0 km/h in both). Their `temperature_2m_max` series are not completely identical, however.
+- **Explanation:** Both cities lie within one ERA5 cell (~0.25° ≈ 28 km). The small temperature differences may result from Open-Meteo's elevation adjustment at the requested coordinates; this has not been verified.
+- **Decision / Impact:** Treat weather for Salinas and Libertad as **non-independent**. M2 should not count them as separate weather clusters when computing clustered standard errors; M3 should note this in city-level reporting. The effective number of weather clusters is 21, not 22.
 
-### QA-08. Ô lưới trả về không phải lúc nào cũng là ô gần nhất
+### QA-08. Returned grid cells are not always the nearest cells
 
-- **Quan sát:** Với một số thành phố ven biển, ô lưới trả về lệch xa hơn mức làm tròn đơn giản.
-- **Bằng chứng:** Esmeraldas yêu cầu kinh độ -79,654 nhưng nhận -79,50 (ô gần nhất theo làm tròn là -79,75). Libertad yêu cầu -80,910 nhưng nhận -80,75 (gần nhất là -81,00). Playas yêu cầu vĩ độ -2,638 nhưng nhận -2,50 (gần nhất là -2,75).
-- **Giải thích:** Có thể Open-Meteo chọn ô lưới trên đất liền thay vì ô trên biển cho tọa độ ven biển; cần đối chiếu tài liệu API để xác nhận.
-- **Quyết định / Ảnh hưởng:** Không đổi dữ liệu. Ghi vào phần giới hạn: thời tiết thành phố là giá trị đại diện của ô lưới khoảng 28 km, không phải số đo tại cửa hàng.
+- **Observation:** Some coastal cities receive grid cells farther away than simple coordinate rounding would imply.
+- **Evidence:** Esmeraldas requests longitude -79.654 but receives -79.50 (simple rounding suggests -79.75). Libertad requests -80.910 but receives -80.75 (nearest by rounding: -81.00). Playas requests latitude -2.638 but receives -2.50 (nearest by rounding: -2.75).
+- **Explanation:** Open-Meteo may select a land grid cell instead of an offshore cell for coastal coordinates; this needs confirmation against the API documentation.
+- **Decision / Impact:** Do not change the data. State as a limitation that city weather represents an approximately 28 km grid cell, not an in-store measurement.
 
-### QA-09. `wind_speed_10m_max` có giá trị phi lý
+### QA-09. `wind_speed_10m_max` has implausible values
 
-- **Quan sát:** Có các giá trị tốc độ gió vượt xa mức vật lý hợp lý cho khu vực.
-- **Bằng chứng:**
-  - Phân vị 99% chỉ là 20,9 km/h, nhưng max là **783,1 km/h**. 11 dòng vượt 100 km/h.
-  - Ngày **26/04/2014** xuất hiện đồng thời ở 5 thành phố lân cận: Babahoyo 783,1; Daule 460,6; Guaranda 402,5; Quevedo 310,7; Guayaquil 222,4 km/h.
-  - Babahoyo và Daule còn có giá trị 110–154 km/h vào 14/01/2013 và 25/02/2014. Ambato (104,4) và Riobamba (101,2) cũng vượt ngưỡng.
-- **Giải thích:** 783 km/h vượt xa cả bão cấp mạnh nhất. Việc nhiều thành phố lân cận cùng có cực trị vào cùng một ngày cho thấy đây là lỗi trong dữ liệu nguồn/API theo vùng không gian, không phải hiện tượng thời tiết thật.
-- **Quyết định / Ảnh hưởng:**
-  - Đúng như Proposal đã dự kiến: biến gió **không dùng** trong M0–M4. Cấu hình M5 (gió/mây) giữ ở trạng thái "chưa đạt QA", mặc định ngoài phạm vi chính.
-  - Không âm thầm xóa hay winsorize. Nếu sau này M5 được chạy, phải đánh cờ các dòng > 100 km/h, đối chiếu lại với nguồn khác và chạy phân tích độ nhạy có/không có các dòng này.
-  - M2 không đưa gió vào hồi quy chính.
+- **Observation:** Some wind speeds exceed physically plausible values for the region.
+- **Evidence:**
+  - The 99th percentile is only 20.9 km/h, but the maximum is **783.1 km/h**. Eleven rows exceed 100 km/h.
+  - On **2014-04-26**, extreme values occur simultaneously in five neighboring cities: Babahoyo 783.1, Daule 460.6, Guaranda 402.5, Quevedo 310.7, and Guayaquil 222.4 km/h.
+  - Babahoyo and Daule also have values of 110–154 km/h on 2013-01-14 and 2014-02-25. Ambato (104.4) and Riobamba (101.2) exceed the threshold as well.
+- **Explanation:** 783 km/h exceeds even the strongest storms. Simultaneous extremes in neighboring cities indicate a spatially correlated source/API data error rather than a genuine weather event.
+- **Decision / Impact:**
+  - As anticipated in the Proposal, wind is **not used** in M0–M4. The M5 wind/cloud configuration remains "QA not passed" and outside the primary scope by default.
+  - Do not silently delete or winsorize values. If M5 is later run, flag rows above 100 km/h, cross-check against another source, and conduct sensitivity analyses with and without those rows.
+  - M2 does not include wind in its primary regressions.
 
-### QA-10. Các biến weather còn lại nằm trong khoảng hợp lý
+### QA-10. Other weather variables are within plausible ranges
 
-- **Quan sát và bằng chứng:**
+- **Observation and evidence:**
 
-  | Biến | Min | Median | Max | Nhận xét |
-  |---|---|---|---|---|
-  | precipitation_sum (mm/ngày) | 0,0 | 2,5 | 202,8 | Không âm. Max 202,8 cao nhưng có thể xảy ra ở vùng ven biển; cần xem thành phố và ngày |
-  | temperature_2m_max (°C) | 13,0 | 26,4 | 36,8 | Hợp lý cho cả vùng núi lẫn ven biển |
-  | temperature_2m_mean (°C) | 10,5 | 23,2 | 29,6 | Hợp lý |
-  | relative_humidity_2m_mean (%) | 35 | — | 99 | Trong khoảng 0–100 |
-  | sunshine_duration (giây) | 0 | 36.191 | 43.597 | Max ≈ 12,1 giờ, đúng độ dài ngày ở xích đạo |
-  | sunshine_hours (giờ) | 0 | 10,05 | 12,11 | Đúng bằng sunshine_duration / 3600 |
-  | cloud_cover_mean (%) | 3 | 87 | 100 | Trong khoảng 0–100 |
+  | Variable | Min | Median | Max | Assessment |
+  |---|---:|---:|---:|---|
+  | `precipitation_sum` (mm/day) | 0.0 | 2.5 | 202.8 | Nonnegative. The maximum is high but possible in coastal areas; inspect its city and date. |
+  | `temperature_2m_max` (°C) | 13.0 | 26.4 | 36.8 | Plausible across mountain and coastal regions. |
+  | `temperature_2m_mean` (°C) | 10.5 | 23.2 | 29.6 | Plausible. |
+  | `relative_humidity_2m_mean` (%) | 35 | — | 99 | Within 0–100. |
+  | `sunshine_duration` (seconds) | 0 | 36,191 | 43,597 | Maximum ≈ 12.1 hours, consistent with day length near the equator. |
+  | `sunshine_hours` (hours) | 0 | 10.05 | 12.11 | Exactly `sunshine_duration / 3600`. |
+  | `cloud_cover_mean` (%) | 3 | 87 | 100 | Within 0–100. |
 
-- **Quyết định / Ảnh hưởng:** Mưa và nhiệt độ (biến lõi của M1–M3 trong ablation) đạt QA. Độ ẩm và nắng (M4) đạt QA ở mức kiểm tra khoảng giá trị. **Chỉ dùng một trong hai** `sunshine_duration` hoặc `sunshine_hours` vì chúng là cùng một biến khác đơn vị; đề xuất dùng `sunshine_hours`.
+- **Decision / Impact:** Rainfall and temperature (core M1–M3 ablation variables) pass QA. Humidity and sunshine (M4) pass range checks. Use **only one of** `sunshine_duration` and `sunshine_hours`, since they represent the same variable in different units; `sunshine_hours` is proposed.
 
-## Kết quả sau khi build curated v1 (27/10)
+## Findings after building curated v1 (27 October)
 
-Bảng `curated_sales_weather.parquet` (3.000.888 dòng × 35 cột) được tạo bằng `python scripts/run_pipeline.py --test`; 12/12 kiểm tra trong `tests/test_data_integrity.py` đạt. Pipeline giúp đóng hai việc còn mở:
+`curated_sales_weather.parquet` (3,000,888 rows × 35 columns) was built with `python scripts/run_pipeline.py --test`; all 12 checks in `tests/test_data_integrity.py` passed. The pipeline resolved two previously open questions:
 
-- **Ngày 01/01 ổn định qua các năm (bổ sung QA-05):** tỷ lệ cửa hàng bán 0 toàn cửa hàng vào 01/01 là 98,1% ở 2013, 2015, 2016, 2017 và 96,3% ở 2014. Đây là quy luật đóng cửa hằng năm, đã gắn cờ `store_zero_day`.
-- **Khoảng thiếu transactions được giải thích đầy đủ (bổ sung QA-02):** 7.448 store-ngày thiếu = **6.729** store-ngày trước khi cửa hàng mở + **719** store-ngày cửa hàng đã hoạt động nhưng không có bản ghi.
-- **Ngày đóng cửa giữa chuỗi:** có 601 store-ngày cửa hàng đã hoạt động nhưng bán 0 toàn cửa hàng; 196 trong số đó là ngày 01/01, còn 405 rải rác (đóng cửa tạm thời). Tất cả được gắn `store_zero_day = 1`.
-- **Giai đoạn động đất:** lấy từ các sự kiện "Terremoto Manabi" trong holidays_events, từ 16/04/2016 đến 16/05/2016, gắn cờ `is_earthquake_period`.
-- **Gió:** 627 dòng (store-family-ngày) có `wind_qa_flag = 1`, tương ứng 11 city-ngày ở QA-09.
+- **January 1 closures recur across years (QA-05 update):** The share of stores with zero total store sales on January 1 is 98.1% in 2013, 2015, 2016, and 2017, and 96.3% in 2014. This recurring annual closure pattern is flagged by `store_zero_day`.
+- **Missing transactions are fully accounted for (QA-02 update):** The 7,448 missing store-days comprise **6,729** before store opening and **719** when an active store has no transaction record.
+- **Mid-series closures:** There are 601 store-days with zero total store sales while the store is active; 196 occur on January 1 and 405 are scattered temporary closures. All receive `store_zero_day = 1`.
+- **Earthquake period:** Taken from "Terremoto Manabi" events in `holidays_events`, 2016-04-16 through 2016-05-16, and flagged as `is_earthquake_period`.
+- **Wind:** 627 store-family-date rows have `wind_qa_flag = 1`, corresponding to the 11 city-dates in QA-09.
 
-### QA-11. Cửa hàng đóng cửa dài giữa chuỗi (phát hiện khi chốt fold, 01/11)
+### QA-11. Long mid-series store closures (identified when folds were finalized, 01 November)
 
-- **Quan sát:** Một số cửa hàng đã mở (`store_active = 1`) nhưng bán 0 toàn cửa hàng nhiều ngày liên tiếp, nên cờ `store_active` không loại được.
-- **Bằng chứng:** 405 store-ngày đóng cửa ngoài ngày 01/01 (mục "Kết quả sau khi build curated v1") gồm các đợt sau:
+- **Observation:** Some stores that had opened (`store_active = 1`) have zero total store sales for many consecutive dates, so `store_active` alone does not exclude them.
+- **Evidence:** The 405 closure store-days outside January 1 (see "Findings after building curated v1") include these episodes:
 
-  | Store | Đóng cửa | Số ngày | Rơi vào fold |
-  |---|---|---|---|
-  | 30 | 08/07/2013 – 30/07/2013 | 23 | Chỉ train |
-  | 24 | 14/04/2014 – 23/07/2014 | 101 | Chỉ train |
-  | 14 | 04/08/2014 – 10/09/2014 | 38 | Chỉ train |
-  | 12 | 30/03/2015 – 28/05/2015 | 60 | Chỉ train |
-  | **18** | **15/08/2016 – 02/12/2016** | **110** | **Validation và test F1, F2** |
-  | **25** | **22/08/2016 – 26/10/2016** | **66** | **Validation và test F1, F2** |
-  | 43 | 14/11/2016 – 17/11/2016 | 4 | Validation và test F2 |
-  | 1, 17 | 1–2 ngày lẻ (2015, 2016) | 3 | Chỉ train |
+  | Store | Closure dates | Days | Fold overlap |
+  |---|---|---:|---|
+  | 30 | 2013-07-08 – 2013-07-30 | 23 | Training only |
+  | 24 | 2014-04-14 – 2014-07-23 | 101 | Training only |
+  | 14 | 2014-08-04 – 2014-09-10 | 38 | Training only |
+  | 12 | 2015-03-30 – 2015-05-28 | 60 | Training only |
+  | **18** | **2016-08-15 – 2016-12-02** | **110** | **F1 and F2 validation and test** |
+  | **25** | **2016-08-22 – 2016-10-26** | **66** | **F1 and F2 validation and test** |
+  | 43 | 2016-11-14 – 2016-11-17 | 4 | F2 validation and test |
+  | 1, 17 | Isolated 1–2-day episodes (2015, 2016) | 3 | Training only |
 
-- **Giải thích:** Đóng cửa tạm thời; nguồn dữ liệu không ghi lý do. Sales = 0 lúc này không phải nhu cầu bằng 0.
-- **Quyết định / Ảnh hưởng (đã thống nhất với M3, `configs/ablation_M0_M5.yaml` → `scoring_exclusions`):**
-  - Bỏ các dòng `store_zero_day = 1` khỏi tập train của mọi mô hình (riêng train F4: 19.833 dòng, gồm cả các ngày 01/01), nhưng giữ trong bảng để tính lag theo ngày lịch.
-  - Không chấm điểm dòng `store_zero_day = 1`. Sau một đợt đóng cửa ≥ 7 ngày, không chấm điểm 28 ngày đầu sau khi mở lại, vì lag dài nhất (28 ngày) vẫn trỏ vào giai đoạn đóng cửa. Store 43 (4 ngày) chỉ bị loại các ngày đóng.
-  - Số dòng bị loại khỏi chấm điểm (validation / test): F1 891 / 1.848; F2 1.254 + 627 / 693 + 627; F3, F4: 0. Quy tắc được hiện thực bằng cột `score_mask` trong `model_features.parquet` và kiểm chứng bằng `tests/test_lag_features.py`.
-  - Hạn chế còn lại: trong tập train, các dòng ngay sau khi mở lại vẫn được dùng để fit dù lag của chúng trỏ vào giai đoạn đóng cửa (quy tắc 28 ngày chỉ áp dụng khi chấm điểm). Có thể kiểm tra độ nhạy nếu còn thời gian.
+- **Explanation:** These are temporary closures; the source data do not record the reason. Zero sales during closure do not imply zero demand.
+- **Decision / Impact (agreed with M3; `configs/ablation_M0_M5.yaml` → `scoring_exclusions`):**
+  - Exclude `store_zero_day = 1` rows from every model's training set (19,833 rows for F4 training, including January 1 dates), but retain them in the table to compute calendar-based lags.
+  - Do not score `store_zero_day = 1` rows. Following a closure lasting at least seven days, also do not score the first 28 days after reopening, because the longest lag (28 days) still points into the closure period. Store 43's four-day closure excludes only the closure dates.
+  - Rows excluded from scoring (validation / test): F1 891 / 1,848; F2 1,254 + 627 / 693 + 627; F3 and F4: 0. The rule is implemented through `score_mask` in `model_features.parquet` and checked in `tests/test_lag_features.py`.
+  - Remaining limitation: Training still includes rows immediately after reopening even if their lags point into a closure; the 28-day rule applies only to scoring. A sensitivity check could be run if time permits.
 
-## Việc còn mở
+## Open items
 
-- [ ] Xác định thành phố và ngày của lượng mưa 202,8 mm, và xem các ngày mưa cực trị có tập trung trong mùa El Niño 2016 không.
-- [ ] Kiểm tra `precipitation_sum` của Salinas và Libertad có trùng nhau hoàn toàn không (xác nhận QA-07).
-- [ ] Ghi nguồn tọa độ ngoài cho 5 thành phố `EXTERNAL_COORDINATE` vào `data/README.md`.
-- [ ] Chốt với M3 quy tắc dự phòng cho Seasonal Naive khi t−7 rơi vào 25/12 hoặc ngày `store_zero_day`.
+- [ ] Identify the city and date of the 202.8 mm rainfall maximum, and check whether extreme rainfall dates cluster in the 2016 El Niño season.
+- [ ] Check whether `precipitation_sum` is identical for Salinas and Libertad (to confirm QA-07).
+- [ ] Record external coordinate sources for the five `EXTERNAL_COORDINATE` cities in `data/README.md`.
+- [ ] Finalize with M3 the Seasonal Naive fallback when t−7 falls on December 25 or a `store_zero_day`.
